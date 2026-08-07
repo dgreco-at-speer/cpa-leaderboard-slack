@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tasks": {
     "start": "deno run --env --allow-env --allow-net main.ts",
     "test": "deno test --allow-net --allow-env --allow-run",
@@ -14,7 +14,9 @@
   },
   "lint": {
     "rules": {
-      "tags": ["recommended"]
+      "tags": [
+        "recommended"
+      ]
     }
   },
   "lock": false,
