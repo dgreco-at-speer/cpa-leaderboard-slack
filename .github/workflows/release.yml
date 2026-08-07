@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Run release-please
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           # PAT (not GITHUB_TOKEN) so release PRs/tags re-trigger the Docker
           # publish workflow. Create a fine-grained PAT with contents:write +
