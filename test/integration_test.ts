@@ -89,7 +89,7 @@ Deno.test("end-to-end: CPAMP auth failure surfaces without posting to Slack", as
   assertEquals(slackHits, 0);
 });
 
-Deno.test("main.ts --once runs the full pipeline against live mock servers", async () => {
+Deno.test("main.ts runs the full pipeline once against live mock servers", async () => {
   const cpa = Deno.serve({ hostname: "127.0.0.1", port: 0 }, (req) => {
     const url = new URL(req.url);
     if (url.pathname === "/v0/management/monitoring/analytics") return json(analytics);
@@ -106,7 +106,7 @@ Deno.test("main.ts --once runs the full pipeline against live mock servers", asy
   const slackUrl = `http://127.0.0.1:${(slack.addr as Deno.NetAddr).port}`;
 
   const cmd = new Deno.Command(Deno.execPath(), {
-    args: ["run", "--allow-env", "--allow-net", "main.ts", "--once"],
+    args: ["run", "--allow-env", "--allow-net", "main.ts"],
     cwd: new URL("../", import.meta.url),
     env: {
       CPA_BASE_URL: cpaUrl,
@@ -129,6 +129,36 @@ Deno.test("main.ts --once runs the full pipeline against live mock servers", asy
     assertEquals(captured.ok, true);
     assertEquals(captured.text.includes("Token Leaderboard"), true);
     assertEquals(captured.text.includes("claude"), true);
+  } finally {
+    await cpa.shutdown();
+    await slack.shutdown();
+  }
+});
+
+Deno.test("main.ts exits 1 when the report fails (cron contract)", async () => {
+  const cpa = Deno.serve({ hostname: "127.0.0.1", port: 0 }, () => json({ ok: false }, 401));
+  const slack = Deno.serve({ hostname: "127.0.0.1", port: 0 }, () => new Response("ok"));
+  const cpaUrl = `http://127.0.0.1:${(cpa.addr as Deno.NetAddr).port}`;
+  const slackUrl = `http://127.0.0.1:${(slack.addr as Deno.NetAddr).port}`;
+
+  const cmd = new Deno.Command(Deno.execPath(), {
+    args: ["run", "--allow-env", "--allow-net", "main.ts"],
+    cwd: new URL("../", import.meta.url),
+    env: {
+      CPA_BASE_URL: cpaUrl,
+      CPA_MANAGEMENT_KEY: "manage-key",
+      REPORT_INTERVAL: "1h",
+      SLACK_WEBHOOK_URL: slackUrl,
+      LEADERBOARD_BY: "model",
+    },
+    stdout: "null",
+    stderr: "piped",
+  });
+  const output = await cmd.output();
+
+  try {
+    assertEquals(output.code, 1);
+    assertEquals(new TextDecoder().decode(output.stderr).includes("report failed"), true);
   } finally {
     await cpa.shutdown();
     await slack.shutdown();

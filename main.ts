@@ -1,11 +1,12 @@
-// CPA token-leaderboard Slack reporter.
+// CPA token-leaderboard Slack reporter — one-shot.
 //
-// On a configurable cadence it queries the CPA-Manager-Plus Manager Server
-// for the usage in the just-elapsed window, ranks the top consumers, and posts
-// a Block Kit message to Slack.
+// Queries the CPA-Manager-Plus Manager Server for usage over the preceding
+// look-back window, ranks the top consumers, and posts a Block Kit message to
+// Slack. Runs once and exits: 0 on success, 1 on failure. Drive it from cron,
+// a systemd timer, or a scheduled container run — do not run it as a
+// long-lived service.
 //
-//   deno run --env --allow-env --allow-net main.ts          # scheduled
-//   deno run --env --allow-env --allow-net main.ts --once    # single report (cron)
+//   deno run --env --allow-env --allow-net main.ts
 
 import { type Config, ConfigError, loadConfig } from "./src/config.ts";
 import { CpaClient } from "./src/cpa.ts";
@@ -15,64 +16,48 @@ function log(message: string): void {
   console.log(`${new Date().toISOString()}  ${message}`);
 }
 
-function report(config: Config, client: CpaClient): Promise<void> {
-  return runReport(config, client).catch((err) => {
+/** Run one report; returns whether it succeeded, so main can set the exit code. */
+async function runReport(config: Config, client: CpaClient): Promise<boolean> {
+  try {
+    const toMs = Date.now();
+    const fromMs = toMs - config.intervalMs;
+    log(
+      `querying ${config.leaderboardBy} leaderboard for the last ${config.intervalLabel}…`,
+    );
+
+    const result = await client.leaderboard(fromMs, toMs, {
+      by: config.leaderboardBy,
+      size: config.leaderboardSize,
+    });
+
+    const message = buildMessage(result, {
+      intervalLabel: config.intervalLabel,
+      instanceUrl: config.cpaBaseUrl,
+      impact: config.impact,
+    });
+    await postToSlack(config.slack, message);
+
+    const top = result.entries[0];
+    const highlight = top
+      ? `; #1 ${top.name} (${top.totalTokens.toLocaleString("en-US")} tokens)`
+      : "";
+    log(
+      `posted ${result.entries.length} entr${
+        result.entries.length === 1 ? "y" : "ies"
+      } to Slack${highlight}`,
+    );
+    return true;
+  } catch (err) {
     console.error(
       `${new Date().toISOString()}  report failed: ${
         err instanceof Error ? err.stack ?? err.message : err
       }`,
     );
-  });
-}
-
-async function runReport(config: Config, client: CpaClient): Promise<void> {
-  const toMs = Date.now();
-  const fromMs = toMs - config.intervalMs;
-  log(`querying ${config.leaderboardBy} leaderboard for the last ${config.intervalLabel}…`);
-
-  const result = await client.leaderboard(fromMs, toMs, {
-    by: config.leaderboardBy,
-    size: config.leaderboardSize,
-  });
-
-  const message = buildMessage(result, {
-    intervalLabel: config.intervalLabel,
-    instanceUrl: config.cpaBaseUrl,
-    impact: config.impact,
-  });
-  await postToSlack(config.slack, message);
-
-  const top = result.entries[0];
-  const highlight = top
-    ? `; #1 ${top.name} (${top.totalTokens.toLocaleString("en-US")} tokens)`
-    : "";
-  log(
-    `posted ${result.entries.length} entr${
-      result.entries.length === 1 ? "y" : "ies"
-    } to Slack${highlight}`,
-  );
-}
-
-function scheduleAligned(config: Config, client: CpaClient): void {
-  // Align ticks to UTC epoch boundaries of the interval (e.g. top of the hour
-  // for an hourly report), so restarts do not drift the cadence.
-  const now = Date.now();
-  const next = Math.ceil(now / config.intervalMs) * config.intervalMs;
-  const delay = next - now;
-  setTimeout(() => {
-    void report(config, client);
-    setInterval(() => void report(config, client), config.intervalMs);
-  }, delay);
-  log(
-    `next report at ${new Date(next).toISOString()} (in ${
-      Math.round(delay / 1000)
-    }s), then every ${config.intervalLabel}`,
-  );
+    return false;
+  }
 }
 
 async function main(): Promise<void> {
-  const once = Deno.args.includes("--once");
-
   let config: Config;
   try {
     config = loadConfig();
@@ -87,23 +72,11 @@ async function main(): Promise<void> {
   const client = new CpaClient(config.cpaBaseUrl, config.cpaManagementKey);
   const target = config.slack.mode === "webhook" ? "webhook" : `#${config.slack.channel}`;
   log(
-    `CPA token-leaderboard reporter started → ${target} · every ${config.intervalLabel} · top ${config.leaderboardSize} by tokens (${config.leaderboardBy})`,
+    `CPA token-leaderboard reporter → ${target} · past ${config.intervalLabel} · top ${config.leaderboardSize} by tokens (${config.leaderboardBy})`,
   );
 
-  if (once) {
-    await report(config, client);
-    Deno.exit(0);
-  }
-
-  if (config.reportOnStart) void report(config, client);
-  scheduleAligned(config, client);
-
-  const shutdown = (signal: string) => {
-    log(`received ${signal}, exiting`);
-    Deno.exit(0);
-  };
-  Deno.addSignalListener("SIGINT", () => shutdown("SIGINT"));
-  Deno.addSignalListener("SIGTERM", () => shutdown("SIGTERM"));
+  const ok = await runReport(config, client);
+  Deno.exit(ok ? 0 : 1);
 }
 
 if (import.meta.main) {

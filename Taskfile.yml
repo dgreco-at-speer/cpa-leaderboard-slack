@@ -35,15 +35,9 @@ tasks:
     cmds: []
 
   run:
-    desc: Run the reporter on its schedule
-    deps:
-      - deno:run
-    cmds: []
-
-  run:once:
     desc: Run a single report and exit (use with cron)
     deps:
-      - deno:run:once
+      - deno:run
     cmds: []
 
   check:

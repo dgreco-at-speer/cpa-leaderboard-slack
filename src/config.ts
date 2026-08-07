@@ -1,8 +1,8 @@
 // Configuration for the CPA token-leaderboard Slack reporter.
 //
-// Everything is environment-driven so the app can run anywhere (systemd,
-// Docker, `deno run --env`). See `.env.example` for the full list and the
-// Slack-app setup steps.
+// Everything is environment-driven so the app can run anywhere (cron, systemd
+// timers, Docker, `deno run --env`). See `.env.example` for the full list and
+// the Slack-app setup steps.
 
 import { DEFAULT_IMPACT, type ImpactFactors } from "./impact.ts";
 
@@ -13,16 +13,14 @@ export interface Config {
   cpaBaseUrl: string;
   /** CPA / CPAMP management key sent as `Authorization: Bearer <key>`. */
   cpaManagementKey: string;
-  /** Reporting cadence in milliseconds. */
+  /** Look-back window in milliseconds: how far each report reaches back. */
   intervalMs: number;
-  /** Human-readable interval (the raw env value, for logs/messages). */
+  /** Human-readable window (the raw env value, for logs/messages). */
   intervalLabel: string;
   /** Dimension the leaderboard ranks. */
   leaderboardBy: LeaderboardBy;
   /** How many entries to report. */
   leaderboardSize: number;
-  /** Fire one report immediately on start (useful for smoke tests). */
-  reportOnStart: boolean;
   /** Per-token environmental-impact conversion factors. */
   impact: ImpactFactors;
   /** Slack delivery target. */
@@ -109,8 +107,6 @@ export function loadConfig(
     problems.push(`LEADERBOARD_SIZE must be an integer 1..20 (got "${sizeRaw}")`);
   }
 
-  const reportOnStart = value("REPORT_ON_START").toLowerCase() === "true";
-
   const impact: ImpactFactors = {
     kwhPerMillionTokens: optionalPositive(
       value("IMPACT_KWH_PER_M_TOKENS"),
@@ -156,7 +152,6 @@ export function loadConfig(
     intervalLabel: intervalRaw,
     leaderboardBy: byRaw as LeaderboardBy,
     leaderboardSize: size,
-    reportOnStart,
     impact,
     slack,
   };

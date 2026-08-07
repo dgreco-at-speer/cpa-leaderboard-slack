@@ -31,16 +31,10 @@ tasks:
       - deno test --allow-net --allow-env --allow-run
 
   run:
-    desc: Run the reporter on its schedule
-    silent: false
-    cmds:
-      - deno run --env --allow-env --allow-net main.ts
-
-  run:once:
     desc: Run a single report and exit (use with cron)
     silent: false
     cmds:
-      - deno run --env --allow-env --allow-net main.ts --once
+      - deno run --env --allow-env --allow-net main.ts
 
   check:
     desc: Check for linting/formatting errors

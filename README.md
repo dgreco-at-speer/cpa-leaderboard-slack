@@ -1,12 +1,13 @@
 # cpa-leaderboard-slack
 
-A self-hosted Slack bot that reports the **top token consumers** from a
-[CPA-Manager-Plus](https://github.com/seakee/CPA-Manager-Plus) instance on a configurable schedule —
-with each consumer's estimated **electricity and water** footprint.
+A self-hosted Slack reporter that reports the **top token consumers** from a
+[CPA-Manager-Plus](https://github.com/seakee/CPA-Manager-Plus) instance as a **one-shot job** — with
+each consumer's estimated **electricity and water** footprint.
 
-Every interval it queries your CPAMP Manager Server for usage in the just-elapsed window, ranks
+Each run queries your CPAMP Manager Server for usage over the preceding look-back window, ranks
 **API keys by total tokens**, resolves each key's friendly name, and posts a Block Kit message to
-Slack.
+Slack. It exits when done (0 on success, 1 on failure) — drive it from **cron**, a systemd timer, or
+a scheduled container run.
 
 ## Example output
 
@@ -32,19 +33,18 @@ Total: 2.73B tokens · ⚡ ≈5.46 MWh · 💧 ≈10.93 m³ · source: https://c
 
 Everything is per-install via environment variables (or a `.env` file — see `.env.example`):
 
-| Variable                  | Required       | Default   | Description                                                       |
-| ------------------------- | -------------- | --------- | ----------------------------------------------------------------- |
-| `CPA_BASE_URL`            | yes            |           | Manager Server base URL (e.g. `http://host:18317`)                |
-| `CPA_MANAGEMENT_KEY`      | yes            |           | CPAMP admin key you log into `management.html` with               |
-| `REPORT_INTERVAL`         | yes            |           | Cadence + look-back window: `1h`, `6h`, `7d`, `2h15m`, or seconds |
-| `SLACK_BOT_TOKEN`         | one of         |           | `xoxb-...` bot token                                              |
-| `SLACK_CHANNEL`           | with bot token |           | Channel ID or `#name`                                             |
-| `SLACK_WEBHOOK_URL`       | or webhook     |           | Incoming webhook URL                                              |
-| `LEADERBOARD_BY`          | no             | `api_key` | `api_key` \| `model` \| `account`                                 |
-| `LEADERBOARD_SIZE`        | no             | `3`       | Entries to report (1..20)                                         |
-| `IMPACT_KWH_PER_M_TOKENS` | no             | `2`       | kWh of electricity per 1M tokens                                  |
-| `IMPACT_L_WATER_PER_KWH`  | no             | `2`       | Liters of water per kWh                                           |
-| `REPORT_ON_START`         | no             | `false`   | Fire one report immediately on start                              |
+| Variable                  | Required       | Default   | Description                                             |
+| ------------------------- | -------------- | --------- | ------------------------------------------------------- |
+| `CPA_BASE_URL`            | yes            |           | Manager Server base URL (e.g. `http://host:18317`)      |
+| `CPA_MANAGEMENT_KEY`      | yes            |           | CPAMP admin key you log into `management.html` with     |
+| `REPORT_INTERVAL`         | yes            |           | Look-back window: `1h`, `6h`, `7d`, `2h15m`, or seconds |
+| `SLACK_BOT_TOKEN`         | one of         |           | `xoxb-...` bot token                                    |
+| `SLACK_CHANNEL`           | with bot token |           | Channel ID or `#name`                                   |
+| `SLACK_WEBHOOK_URL`       | or webhook     |           | Incoming webhook URL                                    |
+| `LEADERBOARD_BY`          | no             | `api_key` | `api_key` \| `model` \| `account`                       |
+| `LEADERBOARD_SIZE`        | no             | `3`       | Entries to report (1..20)                               |
+| `IMPACT_KWH_PER_M_TOKENS` | no             | `2`       | kWh of electricity per 1M tokens                        |
+| `IMPACT_L_WATER_PER_KWH`  | no             | `2`       | Liters of water per kWh                                 |
 
 ### Slack setup (bot token)
 
@@ -58,23 +58,30 @@ Prefer webhooks? Set `SLACK_WEBHOOK_URL` instead (channel is bound to the hook).
 
 ## Run
 
+The app is **one-shot**: each invocation fetches the past `REPORT_INTERVAL` and posts, then exits.
+Schedule it with cron (or a systemd timer / scheduled Docker run).
+
 ### Nix / Deno
 
 ```bash
 nix develop                 # provides Deno + tooling (dangreco/flakes#deno)
 cp .env.example .env        # fill in
-deno task start             # scheduled
-deno task start:once        # single report (handy for cron)
+deno task start             # one report, then exit
+```
+
+Example crontab (every 30 minutes, reporting the preceding 30 minutes):
+
+```
+*/30 * * * * cd /path/to/cpa-leaderboard-slack && deno task start >> /var/log/cpa-leaderboard.log 2>&1
 ```
 
 ### Docker
 
 A prebuilt image is published to the GitHub Container Registry on every push to `main` and on `v*`
-tags:
+release tags:
 
 ```bash
-docker run -d --restart unless-stopped \
-  --name cpa-leaderboard \
+docker run --rm \
   -e CPA_BASE_URL=http://host:18317 \
   -e CPA_MANAGEMENT_KEY=cpamp_... \
   -e REPORT_INTERVAL=1h \
@@ -83,8 +90,12 @@ docker run -d --restart unless-stopped \
   ghcr.io/<owner>/cpa-leaderboard-slack:latest
 ```
 
-For a one-shot run (e.g. from cron), append `run --allow-env --allow-net main.ts --once` to override
-the default command.
+The container exits after posting, so a `docker run` is itself one-shot. Example crontab:
+
+```
+0 * * * * docker run --rm -e CPA_BASE_URL=... -e CPA_MANAGEMENT_KEY=... -e REPORT_INTERVAL=1h \
+  -e SLACK_BOT_TOKEN=... -e SLACK_CHANNEL=... ghcr.io/<owner>/cpa-leaderboard-slack:latest
+```
 
 ## Environmental-impact estimates
 

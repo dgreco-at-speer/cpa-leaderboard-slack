@@ -2,7 +2,6 @@
   "version": "0.1.0",
   "tasks": {
     "start": "deno run --env --allow-env --allow-net main.ts",
-    "start:once": "deno run --env --allow-env --allow-net main.ts --once",
     "test": "deno test --allow-net --allow-env --allow-run",
     "check": "deno lint --permit-no-files . && deno fmt --check --permit-no-files .",
     "fmt": "deno fmt --permit-no-files ."
