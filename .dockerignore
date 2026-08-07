@@ -1,0 +1,18 @@
+.git
+.github
+.zed
+.direnv
+.env
+.env.*
+!.env.example
+
+# Build / tooling artifacts not needed at runtime
+test/
+**/*_test.ts
+flake.nix
+flake.lock
+Taskfile.yml
+tasks/
+.yamlfmt.yml
+.yamllint.yml
+*.md

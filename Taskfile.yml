@@ -1,0 +1,65 @@
+---
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: "3"
+
+includes:
+  yaml: ./tasks/yaml.yml
+  deno: ./tasks/deno.yml
+
+tasks:
+  default:
+    desc: List tasks
+    silent: true
+    cmds:
+      - task --list
+
+  clean:
+    desc: Clean the project
+    silent: true
+    deps:
+      - deno:clean
+    cmds: []
+
+  build:
+    desc: Build the project
+    silent: true
+    deps:
+      - deno:build
+    cmds: []
+
+  test:
+    desc: Test the project
+    silent: true
+    deps:
+      - deno:test
+    cmds: []
+
+  run:
+    desc: Run the reporter on its schedule
+    deps:
+      - deno:run
+    cmds: []
+
+  run:once:
+    desc: Run a single report and exit (use with cron)
+    deps:
+      - deno:run:once
+    cmds: []
+
+  check:
+    desc: Check for linting/formatting errors
+    silent: true
+    deps:
+      - yaml:check
+      - deno:check
+    cmds: []
+
+  format:
+    desc: Fix linting/formatting errors
+    silent: true
+    aliases:
+      - fmt
+    deps:
+      - yaml:format
+      - deno:format
+    cmds: []
