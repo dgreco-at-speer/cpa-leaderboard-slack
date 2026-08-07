@@ -1,0 +1,59 @@
+---
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+version: "3"
+
+tasks:
+  default:
+    desc: List tasks
+    silent: true
+    cmds:
+      - task -t tasks/deno.yml --list
+
+  clean:
+    desc: Clean build artifacts
+    silent: true
+    deps: []
+    cmds: []
+
+  build:
+    desc: Type-check the project
+    silent: true
+    deps: []
+    cmds:
+      - deno check main.ts
+
+  test:
+    desc: Run the test suite
+    silent: true
+    deps:
+      - build
+    cmds:
+      - deno test --allow-net --allow-env --allow-run
+
+  run:
+    desc: Run the reporter on its schedule
+    silent: false
+    cmds:
+      - deno run --env --allow-env --allow-net main.ts
+
+  run:once:
+    desc: Run a single report and exit (use with cron)
+    silent: false
+    cmds:
+      - deno run --env --allow-env --allow-net main.ts --once
+
+  check:
+    desc: Check for linting/formatting errors
+    silent: true
+    cmds:
+      - deno lint --permit-no-files .
+      - deno fmt --check --permit-no-files .
+
+  format:
+    desc: Fix linting/formatting errors
+    silent: true
+    aliases:
+      - fmt
+    cmds:
+      - deno lint --fix --permit-no-files .
+      - deno fmt --permit-no-files .
